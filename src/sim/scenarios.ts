@@ -384,7 +384,22 @@ export function createAmbiguityScenarioConfig(
       //     silent-approach killed 9/10 on the freighter.
       //  3. Co-bearing surface contacts merge in the NN tracker during
       //     terminal (weapon homed merged estimates onto merchants).
-      //  4. From the second debugging pass: the boat's bow-on echo
+      //  4. PASS 3 (association-layer attempt, fully reverted): naive
+      //     identity resurrection (a newborn within 250 m of a recently
+      //     dead track inherits its id/createdAt) committed identity
+      //     THEFT in dense scenes - the decoy's identity attached to the
+      //     hostile's newborn and every preset collapsed to wrong-contact
+      //     (crossing-subs 10/10). Identity transfer requires signature
+      //     + kinematic matching, i.e. true multi-hypothesis data
+      //     association as a subsystem. Also proven in pass 3: the boat
+      //     DOES authorize and kill with (standoff-orbits-designation +
+      //     sustained-speed eligibility at 13.5 m/s + kinematic-override
+      //     confidence + satisfaction grace 2 s), reaching clean kills at
+      //     t~211 in permissive seeds - the remaining blocker was the
+      //     echo-split satisfaction ping-pong that resurrection was
+      //     meant to solve. THE definitive scope: MHT with signature
+      //     matching. Anything less whack-a-moles.
+      //  5. From the second debugging pass: the boat's bow-on echo
       //     (~11 dB) plus 18 m/s fits NO band positively, so it churns
       //     weak sub-like tracks (confidence 0.3-0.48, dying in seconds)
       //     through the normal path; authorization lands late (t~275) on
