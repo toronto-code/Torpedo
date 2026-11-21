@@ -384,6 +384,16 @@ export function createAmbiguityScenarioConfig(
       //     silent-approach killed 9/10 on the freighter.
       //  3. Co-bearing surface contacts merge in the NN tracker during
       //     terminal (weapon homed merged estimates onto merchants).
+      //  4. From the second debugging pass: the boat's bow-on echo
+      //     (~11 dB) plus 18 m/s fits NO band positively, so it churns
+      //     weak sub-like tracks (confidence 0.3-0.48, dying in seconds)
+      //     through the normal path; authorization lands late (t~275) on
+      //     whatever track survives, and the kill falls on the nearest
+      //     merchant. Four independent fixes (band widening, eligibility
+      //     doors, kinematic confidence, no-standoff-for-runners) all
+      //     left outcomes byte-identical - the binding constraint is
+      //     upstream track stability on a fast bow-on contact, so the
+      //     next pass should start at the association layer.
       // A hostile surface combatant among merchant traffic: no layer to
       // dive under — its defense is speed and hard turns, and the real
       // problem is telling a warship from the merchants it hides among.
