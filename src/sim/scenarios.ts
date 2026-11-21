@@ -370,10 +370,26 @@ export function createAmbiguityScenarioConfig(
       return config;
     }
     case "fast-boat": {
+      // WORK IN PROGRESS — not exposed in the scenario selector yet.
+      // Machinery is in (kind, doctrine fast-surface rule, scoring,
+      // visuals); the engagement does not yet authorize reliably. Root
+      // causes found so far, for the next session:
+      //  1. An 18 m/s contact fits NO class band (merchants ~11, subs
+      //     ~6), so it classifies "unknown" and the excluded-classes
+      //     doctrine bars it; widening eligibility to unknown+fast let
+      //     merged slow tracks steal designation in OTHER presets.
+      //  2. Adding a 7th classifier class ("hostile-surface") cascaded
+      //     through the softmax: merged hostile/freighter tracks (speed
+      //     blends ~15 m/s) found an engageable home there and got
+      //     silent-approach killed 9/10 on the freighter.
+      //  3. Co-bearing surface contacts merge in the NN tracker during
+      //     terminal (weapon homed merged estimates onto merchants).
       // A hostile surface combatant among merchant traffic: no layer to
       // dive under — its defense is speed and hard turns, and the real
       // problem is telling a warship from the merchants it hides among.
-      const boatVehicle = vehicle(2200, 900, Math.PI - 0.3, 18, 1);
+      // Runs in the northern half: co-bearing surface contacts merge in
+      // the tracker's nearest-neighbor gate, so the merchants stay south.
+      const boatVehicle = vehicle(2200, 1100, Math.PI - 0.15, 18, 1);
       boatVehicle.parameters = {
         ...boatVehicle.parameters,
         maxSpeed: 24,
@@ -383,7 +399,7 @@ export function createAmbiguityScenarioConfig(
         maxTurnAcceleration: (12 * Math.PI) / 180,
       };
       boatVehicle.commandedSpeed = 18;
-      config.runtime.maxTime = 260;
+      config.runtime.maxTime = 330;
       config.contacts = [
         {
           id: "hostile",
@@ -413,7 +429,7 @@ export function createAmbiguityScenarioConfig(
         {
           id: "trawler",
           kind: "commercial-surface",
-          vehicle: vehicle(1500, 200, -0.4, 9, 0.5),
+          vehicle: vehicle(1500, -900, -0.4, 9, 0.5),
           targetStrengthDb: 14,
           radiatedNoiseDb: 150,
           behavior: { kind: "constant-velocity" },
