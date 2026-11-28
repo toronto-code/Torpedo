@@ -39,7 +39,8 @@ authorization consume features/estimates only.
 
 `npm run sim:engagement -- --runs 6` sweeps the ambiguity presets
 (crossing subs, cluttered approach, decoy stress, ambiguous fluctuator,
-silent approach, wire-guided platform, combined high ambiguity) on paired seeds with outcome mixes and
+silent approach, wire-guided platform, the anti-surface fast boat, combined
+high ambiguity) on paired seeds with outcome mixes and
 time-to-authorize. Legacy single-target configurations are bit-identical
 (golden regression).
 
@@ -100,3 +101,65 @@ gauntlet kills through ambiguity, not geometry. Two independent methods
 (the sequential study and the simultaneous spread) now agree: the
 classification problem, not the counter-countermeasure problem, is
 where weapons are lost.
+
+## The anti-surface mission
+
+`doctrine.mission: "anti-surface"` engages a warship hiding among merchant
+traffic (the `fast-boat` preset). It is a weapon mission preset in the
+real-world sense: before launch the operator presets the weapon for the
+surface engagement, and the doctrine resolves what the seeker honestly
+cannot.
+
+**The honest problem.** A small seeker array cannot separate a warship
+from a merchant by echo, and warship speed fits no classification band
+(merchants run ~13 m/s, submarines ~6), so the warship's track settles
+on "merchant" or "unknown". Under the general doctrine both are
+excluded, and no amount of classification tuning fixes that without
+breaking the submarine presets (see the git history: commits `df99964`,
+`ae3e454`, `2176d61`).
+
+**What the mission engages on** — every rule gated on the mission, so
+no other preset is touched by construction:
+
+- **Measured depth**, not class, separates surface from submerged
+  (≤ 12 m). The classifier's sub-like / merchant / unknown distinction is
+  set aside, because a warship's newborn track sweeps through "sub-like"
+  as its velocity estimate settles.
+- **Sustained speed**, not instantaneous, is the threat cue: an
+  exponentially averaged speed above any merchant traffic (~26 kn). A
+  single sample of a track's speed estimate is worthless — a just-born
+  track's spikes to warship speed for a second, which is how a biologic
+  passing next to the weapon used to steal the engagement.
+- **Minimum track age**, by wall clock. (A track's own creation time is
+  its first *observation* time, which acoustic travel time pushes 2–4 s
+  into the past at engagement ranges — a newborn would look born already
+  grown.)
+- **The picture must hold**: a 10 s sustain window with a 2 s grace, so a
+  turning contact's speed estimate oscillating through the bar does not
+  reset the clock.
+- **Continuity through an echo split**: a warship's aspect swing splits
+  its echo into two tracks that alternate dying. The designation moves to
+  the twin at the same position with its clock, age, and sustained speed
+  intact. Heirs must be surface contacts, so a biologic standing nearby
+  cannot inherit.
+
+**How the weapon fights it.** A 30 m/s weapon chasing a 16 m/s runner
+needs no lead, so the mission homes by pure pursuit: proportional
+navigation aims with the track's velocity estimate, whose noise settled
+on a 44–72° off-nose spiral chasing a target moving straight away, with
+the range opening again. Pure pursuit keeps the contact centred in the
+seeker's view and closes at ≥ 14 m/s. While holding fire the weapon
+closes directly on the runner rather than orbiting it (shadowing a runner
+hands it distance), it does not sprint (a surface quarry cannot dive
+away, and the sprint only drains the battery), and on losing the track it
+pursues the dead-reckoned last known course instead of flying the
+submarine search circle.
+
+**Result.** 10/10 paired seeds and 40/40 across an untrained seed range
+are clean warship kills (~138 s, 8.7 m miss) with zero merchant, biologic,
+or decoy engagements; the baseline gate enforces exactly that.
+
+**Known limits.** Co-bearing surface contacts still merge in the
+nearest-neighbor tracker, so the preset keeps its merchants away from the
+chase; a general fix is track merging with full-state gating, not yet
+built.

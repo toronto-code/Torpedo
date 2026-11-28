@@ -103,6 +103,14 @@ export interface ContactTruth {
  *  authorization gate; consumes classification state only, never truth. */
 export interface DoctrineConfig {
   mode: "manual" | "autonomous";
+  /** Engagement mission preset — real weapons are preset before launch.
+   *  "general" (default) hunts submarines; "anti-surface" engages
+   *  warship-fast surface contacts: the operator asserts the theater
+   *  (one warship among merchants) and the seeker's honest inability to
+   *  separate warship from merchant is resolved by doctrine, not by
+   *  classification. All mission behavior is gated on this field;
+   *  absent keeps the general engagement exactly. */
+  mission?: "general" | "anti-surface";
   /** Minimum classification confidence required to authorize. */
   requiredConfidence: number;
   /** Classes that may never be designated or engaged. */

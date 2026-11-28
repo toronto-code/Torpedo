@@ -50,6 +50,7 @@ import { MultiTargetTracker, type TrackFeatures } from "./tracker";
 import { ContactClassifier, type TrackClassification } from "./classify";
 import {
   defaultDoctrine,
+  FAST_SURFACE_THRESHOLD_MS,
   initialTewaState,
   manualAuthorize,
   updateTewa,
@@ -187,6 +188,16 @@ export class SimulationEngine {
   // True once the platform's designation has crossed the wire at least
   // once; losing it afterwards cuts the wire.
   private wireHadDesignation = false;
+  // Anti-surface: last usable designated position — the pursuit datum
+  // when the picture blinks (a circling search surrenders geometry to a
+  // runner; pursue the datum instead).
+  private lastDatum: {
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    at: number;
+  } | null = null;
   // Wingman weapon (salvo): a second fully-equipped weapon prosecuting
   // the SAME designated solution, launched after an interval with an
   // angular spread. Null until launched / when no salvo is configured.
@@ -391,6 +402,18 @@ export class SimulationEngine {
 
   currentSnapshot(): RenderSnapshot {
     return this.buildSnapshot(this.buildTelemetry());
+  }
+
+  private rememberDatum(track: TrackEstimate | null): void {
+    if (track && track.valid) {
+      this.lastDatum = {
+        x: track.position.x,
+        y: track.position.y,
+        vx: track.velocity.x,
+        vy: track.velocity.y,
+        at: this.timestamp,
+      };
+    }
   }
 
   private selectedTrack(): TrackEstimate | null {
@@ -644,16 +667,34 @@ export class SimulationEngine {
         // spinning the field of view away. Pure guidance-side behavior;
         // the phase machine and seeker are untouched.
         const STANDOFF_RANGE = 1500;
-        const candidate = this.lastCandidates.find(
-          (entry) => entry.classification.best === "sub-like",
-        ) ?? this.lastCandidates[0];
+        const antiSurface = this.config.doctrine?.mission === "anti-surface";
+        const sustained = this.tewa.sustainedSpeed;
+        const candidate = antiSurface
+          ? // Anti-surface: keep the fastest surface contact in view —
+            // designation or not — so tracks keep forming. By SUSTAINED
+            // speed: an instantaneous reading chases newborn spikes.
+            [...this.lastCandidates].sort(
+              (a, b) =>
+                (sustained[b.trackId] ?? -1) - (sustained[a.trackId] ?? -1),
+            )[0]
+          : this.lastCandidates.find(
+              (entry) => entry.classification.best === "sub-like",
+            ) ?? this.lastCandidates[0];
         let desiredHeading = this.torpedo.heading;
         if (candidate) {
           const dx = candidate.estimate.position.x - this.torpedo.position.x;
           const dy = candidate.estimate.position.y - this.torpedo.position.y;
           const bearing = Math.atan2(dy, dx);
           const range = Math.hypot(dx, dy);
-          if (
+          const runner =
+            antiSurface &&
+            (sustained[candidate.trackId] ?? 0) >= FAST_SURFACE_THRESHOLD_MS;
+          if (runner) {
+            // Anti-surface mission: a fast surface contact cannot be
+            // shadowed — orbiting a runner hands it distance. Close
+            // directly while the authorization picture matures.
+            desiredHeading = bearing;
+          } else if (
             this.weapon?.sensorPolicy === "passive-midcourse" &&
             !this.sensorActivated
           ) {
@@ -693,6 +734,7 @@ export class SimulationEngine {
       }
     }
     const track = this.selectedTrack();
+    this.rememberDatum(track);
     if (this.weapon && this.homing) {
       this.updateWeaponPhase(track);
       this.guidance = this.weaponGuidance(track);
@@ -963,6 +1005,39 @@ export class SimulationEngine {
       );
     }
     if (phase === "reacquisition") {
+      if (
+        this.config.doctrine?.mission === "anti-surface" &&
+        this.lastDatum
+      ) {
+        // Anti-surface: a circling search surrenders geometry to a
+        // runner — pursue the last known datum while the seeker re-finds
+        // the contact.
+        // Dead-reckoned datum: pursue where the runner IS now, not where
+        // it was — extrapolate the last known course and speed.
+        const age = this.timestamp - this.lastDatum.at;
+        const dx =
+          this.lastDatum.x + this.lastDatum.vx * age - this.torpedo.position.x;
+        const dy =
+          this.lastDatum.y + this.lastDatum.vy * age - this.torpedo.position.y;
+        const desired = Math.atan2(dy, dx);
+        const headingError = wrapAngle(desired - this.torpedo.heading);
+        return {
+          timestamp: this.timestamp,
+          law: this.config.guidance.law,
+          // Symmetric clamp: a one-sided min turns "target to my left"
+          // into a full-rate turn away from it.
+          lateralAcceleration: clamp(
+            headingError * Math.max(1, this.torpedo.speed) * 0.6,
+            -this.config.guidance.maxLateralAcceleration,
+            this.config.guidance.maxLateralAcceleration,
+          ),
+          desiredHeading: desired,
+          losRate: 0,
+          closingVelocity: 0,
+          trackAge: track?.age ?? Number.MAX_SAFE_INTEGER,
+          saturated: false,
+        };
+      }
       // Deterministic loiter until the seeker delivers a usable track
       // again. Defaults to the vehicle's full turn rate so the search
       // sweeps the seeker through 360 degrees promptly.
@@ -1002,7 +1077,17 @@ export class SimulationEngine {
         ownHeading: this.torpedo.heading,
         track,
       },
-      this.config.guidance,
+      // Anti-surface mission: pure pursuit. Proportional navigation aims
+      // with the track's VELOCITY estimate; against a fast surface target
+      // that estimate's noise settles on a lead far beyond any collision
+      // course (observed: a 44-72 deg off-nose spiral chasing a runner
+      // moving straight away, with the range opening again). A weapon
+      // nearly twice as fast as anything on the surface needs no lead —
+      // pointing at the target is both the robust and the shorter path,
+      // and keeps it centred in the seeker's view.
+      this.config.doctrine?.mission === "anti-surface"
+        ? { ...this.config.guidance, law: "pure-pursuit" }
+        : this.config.guidance,
     );
     if (
       this.weapon?.sensorPolicy === "passive-midcourse" &&
@@ -1030,7 +1115,13 @@ export class SimulationEngine {
     if (!this.weapon) return this.config.torpedo.commandedSpeed;
     const cruise =
       this.weapon.speed?.cruiseSpeed ?? this.config.torpedo.commandedSpeed;
-    if (this.homing?.phase === "terminal" && this.weapon.speed?.sprintSpeed !== undefined) {
+    if (
+      this.homing?.phase === "terminal" &&
+      this.weapon.speed?.sprintSpeed !== undefined &&
+      // Anti-surface: cruise catches any surface runner; the sprint
+      // drains the battery against a quarry that cannot dive away.
+      this.config.doctrine?.mission !== "anti-surface"
+    ) {
       return this.weapon.speed.sprintSpeed;
     }
     // Search slow, kill fast: cutting speed during reacquisition lowers
@@ -1039,6 +1130,7 @@ export class SimulationEngine {
     // and to stay below the target's counter-detection threshold.
     if (
       this.weapon.speed?.searchSpeed !== undefined &&
+      this.config.doctrine?.mission !== "anti-surface" &&
       ((this.homing?.phase === "reacquisition") ||
         (this.weapon.sensorPolicy === "passive-midcourse" &&
           !this.sensorActivated))

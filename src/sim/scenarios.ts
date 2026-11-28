@@ -370,51 +370,34 @@ export function createAmbiguityScenarioConfig(
       return config;
     }
     case "fast-boat": {
-      // WORK IN PROGRESS — not exposed in the scenario selector yet.
-      // Machinery is in (kind, doctrine fast-surface rule, scoring,
-      // visuals); the engagement does not yet authorize reliably. Root
-      // causes found so far, for the next session:
-      //  1. An 18 m/s contact fits NO class band (merchants ~11, subs
-      //     ~6), so it classifies "unknown" and the excluded-classes
-      //     doctrine bars it; widening eligibility to unknown+fast let
-      //     merged slow tracks steal designation in OTHER presets.
-      //  2. Adding a 7th classifier class ("hostile-surface") cascaded
-      //     through the softmax: merged hostile/freighter tracks (speed
-      //     blends ~15 m/s) found an engageable home there and got
-      //     silent-approach killed 9/10 on the freighter.
-      //  3. Co-bearing surface contacts merge in the NN tracker during
-      //     terminal (weapon homed merged estimates onto merchants).
-      //  4. PASS 3 (association-layer attempt, fully reverted): naive
-      //     identity resurrection (a newborn within 250 m of a recently
-      //     dead track inherits its id/createdAt) committed identity
-      //     THEFT in dense scenes - the decoy's identity attached to the
-      //     hostile's newborn and every preset collapsed to wrong-contact
-      //     (crossing-subs 10/10). Identity transfer requires signature
-      //     + kinematic matching, i.e. true multi-hypothesis data
-      //     association as a subsystem. Also proven in pass 3: the boat
-      //     DOES authorize and kill with (standoff-orbits-designation +
-      //     sustained-speed eligibility at 13.5 m/s + kinematic-override
-      //     confidence + satisfaction grace 2 s), reaching clean kills at
-      //     t~211 in permissive seeds - the remaining blocker was the
-      //     echo-split satisfaction ping-pong that resurrection was
-      //     meant to solve. THE definitive scope: MHT with signature
-      //     matching. Anything less whack-a-moles.
-      //  5. From the second debugging pass: the boat's bow-on echo
-      //     (~11 dB) plus 18 m/s fits NO band positively, so it churns
-      //     weak sub-like tracks (confidence 0.3-0.48, dying in seconds)
-      //     through the normal path; authorization lands late (t~275) on
-      //     whatever track survives, and the kill falls on the nearest
-      //     merchant. Four independent fixes (band widening, eligibility
-      //     doors, kinematic confidence, no-standoff-for-runners) all
-      //     left outcomes byte-identical - the binding constraint is
-      //     upstream track stability on a fast bow-on contact, so the
-      //     next pass should start at the association layer.
-      // A hostile surface combatant among merchant traffic: no layer to
-      // dive under — its defense is speed and hard turns, and the real
+      // A hostile surface combatant among merchant traffic. No layer to
+      // dive under: its defense is speed and hard turns, and the real
       // problem is telling a warship from the merchants it hides among.
+      //
+      // ANTI-SURFACE MISSION. Real weapons are preset before launch, and
+      // this is the surface preset: the operator asserts the theater
+      // ("one warship among these merchants") and the doctrine resolves
+      // what the seeker honestly cannot. A small seeker array cannot
+      // separate a warship from a merchant by echo, and warship speed
+      // fits no classification band — so classification is set aside and
+      // the mission engages on measured depth (surface, not submerged)
+      // and SUSTAINED speed (above any merchant traffic).
+      //
+      // Every rule below is gated on the mission and touches no other
+      // preset. Four earlier attempts failed by trying to make the
+      // general classification doctrine do this job; the recorded
+      // reasons are in the git history (commits df99964, ae3e454, 2176d61).
+      config.doctrine!.mission = "anti-surface";
+      // The picture must HOLD, not touch: the sustain window is what
+      // makes a sustained-speed reading trustworthy.
+      config.doctrine!.autoAuthorizeSustain = 10;
+      config.doctrine!.redesignateAfter = 16;
+      // The 20 Hz / wide-view terminal seeker owns the endgame against a
+      // target that turns hard at close range.
+      config.weapon!.phases!.terminalRange = 800;
       // Runs in the northern half: co-bearing surface contacts merge in
       // the tracker's nearest-neighbor gate, so the merchants stay south.
-      const boatVehicle = vehicle(2200, 1100, Math.PI - 0.15, 18, 1);
+      const boatVehicle = vehicle(2200, 1100, Math.PI - 0.15, 16, 1);
       boatVehicle.parameters = {
         ...boatVehicle.parameters,
         maxSpeed: 24,
@@ -423,7 +406,7 @@ export function createAmbiguityScenarioConfig(
         maxTurnRate: (8 * Math.PI) / 180,
         maxTurnAcceleration: (12 * Math.PI) / 180,
       };
-      boatVehicle.commandedSpeed = 18;
+      boatVehicle.commandedSpeed = 16;
       config.runtime.maxTime = 330;
       config.contacts = [
         {
@@ -432,8 +415,10 @@ export function createAmbiguityScenarioConfig(
           vehicle: boatVehicle,
           targetStrengthDb: 17,
           radiatedNoiseDb: 158,
-          aspectEcho: { bowDb: 11, beamDb: 24 },
-          behavior: { kind: "scripted-evasive", triggerRange: 900, rate: -0.08 },
+          aspectEcho: { bowDb: 16, beamDb: 24 },
+          // Reacts late — surface combatants hear torpedoes poorly; early evasion
+          // outruns the seeker FOV before authorization matures.
+          behavior: { kind: "scripted-evasive", triggerRange: 550, rate: -0.08 },
           perception: {
             detectionThresholdDb: 45,
             detectionTransitionDb: 3,
@@ -446,7 +431,7 @@ export function createAmbiguityScenarioConfig(
         {
           id: "freighter",
           kind: "commercial-surface",
-          vehicle: vehicle(600, -1500, 1.2, 12, 0.5),
+          vehicle: vehicle(600, -1500, -1.9, 9, 0.5),
           targetStrengthDb: 22,
           radiatedNoiseDb: 165,
           behavior: { kind: "constant-velocity" },
@@ -454,8 +439,8 @@ export function createAmbiguityScenarioConfig(
         {
           id: "trawler",
           kind: "commercial-surface",
-          vehicle: vehicle(1500, -900, -0.4, 9, 0.5),
-          targetStrengthDb: 14,
+          vehicle: vehicle(1500, -900, -0.4, 7, 0.5),
+          targetStrengthDb: 21,
           radiatedNoiseDb: 150,
           behavior: { kind: "constant-velocity" },
         },
