@@ -97,6 +97,17 @@ function ParameterRow({
   );
 }
 
+/** A derived quantity: shown in the parameter table's format, not editable. */
+function ReadoutRow({ label, value, unit }: { label: string; value: number; unit: string }) {
+  return (
+    <tr>
+      <th scope="row">{label}</th>
+      <td><span className="readout-value">{value}</span></td>
+      <td>{unit}</td>
+    </tr>
+  );
+}
+
 export function ControlPanel(props: Props) {
   const update = (mutate: (draft: SimulationConfig) => void) => {
     const next = structuredClone(props.config);
@@ -184,7 +195,25 @@ export function ControlPanel(props: Props) {
               <ParameterRow label="Reacquire after" value={props.config.weapon.phases?.reacquireAfter ?? 2} unit="s" min={0} step={0.5} onChange={(value) => update((draft) => { draft.weapon!.phases ??= {}; draft.weapon!.phases.reacquireAfter = Math.max(0, value); })} />
               <ParameterRow label="Cruise speed" value={props.config.weapon.speed?.cruiseSpeed ?? 30} unit="m/s" min={0.1} step={0.5} onChange={(value) => update((draft) => { draft.weapon!.speed ??= {}; draft.weapon!.speed.cruiseSpeed = Math.max(0.1, value); })} />
               <ParameterRow label="Sprint speed" value={props.config.weapon.speed?.sprintSpeed ?? 40} unit="m/s" min={0.1} step={0.5} onChange={(value) => update((draft) => { draft.weapon!.speed ??= {}; draft.weapon!.speed.sprintSpeed = Math.max(0.1, value); })} />
-              <ParameterRow label="Endurance" value={props.config.weapon.endurance?.runTime ?? 90} unit="s" min={1} step={5} onChange={(value) => update((draft) => { draft.weapon!.endurance ??= {}; draft.weapon!.endurance.runTime = Math.max(1, value); })} />
+              {props.config.weapon.endurance?.battery ? (
+                // Energy-budget endurance: the run time follows from the
+                // battery and the speed (hotel load + speed-cubed drag), so
+                // it is a readout at cruise, not a settable number. Editing
+                // a time limit here would be ignored — the battery governs.
+                <ReadoutRow
+                  label="Endurance at cruise"
+                  value={Math.round(
+                    props.config.weapon.endurance.battery.capacityWs /
+                      (props.config.weapon.endurance.battery.hotelW +
+                        props.config.weapon.endurance.battery.dragKW *
+                          (props.config.weapon.speed?.cruiseSpeed ??
+                            props.config.torpedo.commandedSpeed) ** 3),
+                  )}
+                  unit="s"
+                />
+              ) : (
+                <ParameterRow label="Endurance" value={props.config.weapon.endurance?.runTime ?? 90} unit="s" min={1} step={5} onChange={(value) => update((draft) => { draft.weapon!.endurance ??= {}; draft.weapon!.endurance.runTime = Math.max(1, value); })} />
+              )}
               <ParameterRow label="Terminal sensor cadence" value={props.config.weapon.terminalSensor?.cadenceHz ?? 20} unit="Hz" min={0.1} max={50} step={1} onChange={(value) => update((draft) => { draft.weapon!.terminalSensor ??= {}; draft.weapon!.terminalSensor.cadenceHz = Math.min(50, Math.max(0.1, value)); })} />
               <ParameterRow label="Fuze detection radius" value={props.config.weapon.fuze?.detectionRadius ?? 18} unit="m" min={0} step={1} onChange={(value) => update((draft) => { draft.weapon!.fuze ??= {}; draft.weapon!.fuze.detectionRadius = Math.max(0, value); })} />
               <ParameterRow label="Synthetic lethal radius" value={props.config.weapon.effectiveness?.lethalRadius ?? 12} unit="m" min={0.1} step={1} onChange={(value) => update((draft) => { draft.weapon!.effectiveness ??= {}; draft.weapon!.effectiveness.lethalRadius = Math.max(0.1, value); })} />
