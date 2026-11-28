@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { runHeadless } from "../src/sim/engine";
+import { runHeadless, SimulationEngine } from "../src/sim/engine";
 import { createAmbiguityScenarioConfig } from "../src/sim/scenarios";
 import {
   ANTI_SURFACE_MIN_TRACK_AGE_S,
@@ -309,5 +309,57 @@ describe("anti-surface mission in the engine", () => {
     // Sprinting drains the battery against a quarry that cannot dive away.
     // (The weapon leaves the tube at 32 m/s and settles to cruise.)
     expect(samples.every((s) => s.torpedo.speed < 35)).toBe(true);
+  });
+
+  it("survives an operator who authorizes before the picture has formed", { timeout: 120000 }, () => {
+    // Authorizing seconds after launch leaves nothing designated and
+    // nothing mature enough to steer by. The weapon must run straight and
+    // keep the warship in view — not fly the submarine search circle,
+    // which sweeps the seeker past the target faster than any track can
+    // live long enough to qualify.
+    for (const at of [5, 12, 30]) {
+      const config = createAmbiguityScenarioConfig("fast-boat", 20260814);
+      config.doctrine = { ...config.doctrine!, mode: "manual" };
+      const engine = new SimulationEngine(config);
+      let authorized = false;
+      let outcome: string | undefined;
+      for (let step = 0; step < 70000 && !engine.completed; step += 1) {
+        outcome = engine.step().result?.engagementOutcome;
+        if (!authorized && engine.timestamp >= at) {
+          engine.authorize();
+          authorized = true;
+        }
+      }
+      expect(outcome, `authorize @${at}s`).toBe("correct-hostile");
+    }
+  });
+
+  it("closes straight on the warship while holding fire", { timeout: 120000 }, () => {
+    // The submarine standoff spiral points 45 deg off a slow contact to
+    // keep it in view while orbiting. Against a fast surface contact that
+    // is a veer at the very edge of the seeker's view, so the mission must
+    // not use it: the warship stays comfortably inside the view for the
+    // whole hold, including the opening seconds (no mature track yet: fly
+    // straight) and while the sustained average is still climbing.
+    const samples = runHeadless(
+      createAmbiguityScenarioConfig("fast-boat", 20260814),
+    ).telemetry;
+    const holding = samples.filter((s) => s.timestamp >= 12 && !s.engagement?.authorized);
+    expect(holding.length).toBeGreaterThan(0);
+    for (const sample of holding) {
+      const boat = sample.contacts!.find((c) => c.id === "hostile")!;
+      const bearing = Math.atan2(
+        boat.position.y - sample.torpedo.position.y,
+        boat.position.x - sample.torpedo.position.x,
+      );
+      const offBore = Math.abs(
+        Math.atan2(
+          Math.sin(bearing - sample.torpedo.heading),
+          Math.cos(bearing - sample.torpedo.heading),
+        ),
+      );
+      // Well inside the midcourse seeker's +/-50 deg view.
+      expect((offBore * 180) / Math.PI).toBeLessThan(35);
+    }
   });
 });

@@ -148,16 +148,32 @@ needs no lead, so the mission homes by pure pursuit: proportional
 navigation aims with the track's velocity estimate, whose noise settled
 on a 44–72° off-nose spiral chasing a target moving straight away, with
 the range opening again. Pure pursuit keeps the contact centred in the
-seeker's view and closes at ≥ 14 m/s. While holding fire the weapon
-closes directly on the runner rather than orbiting it (shadowing a runner
-hands it distance), it does not sprint (a surface quarry cannot dive
-away, and the sprint only drains the battery), and on losing the track it
-pursues the dead-reckoned last known course instead of flying the
-submarine search circle.
+seeker's view and closes at ≥ 14 m/s.
+
+The submarine-era hold-fire and search behaviors are all wrong for a
+runner, so the mission replaces each:
+
+- **While holding fire**, close directly on the surface contact with the
+  greatest sustained speed among tracks old enough to be trusted — never
+  the standoff spiral, which points 45° off a slow contact to keep it in
+  view and is a veer at the edge of the seeker's view against a fast one.
+  Before any track is that old (the opening seconds), fly straight.
+- **No sprint**: a surface quarry cannot dive away, and the sprint only
+  drains the battery.
+- **On losing the track**, pursue the dead-reckoned last known course
+  instead of flying the search circle, which surrenders geometry.
+- **Authorized before anything is designated** (an operator authorizing
+  seconds after launch), keep closing on the best surface contact — and
+  with nothing mature to steer by, run straight. The search circle there
+  sweeps the seeker past the warship faster than any track can live long
+  enough to qualify: a loop the weapon can never break out of.
 
 **Result.** 10/10 paired seeds and 40/40 across an untrained seed range
-are clean warship kills (~138 s, 8.7 m miss) with zero merchant, biologic,
-or decoy engagements; the baseline gate enforces exactly that.
+are clean warship kills (138–139 s, 8.7 m miss) with zero merchant,
+biologic, or decoy engagements; the baseline gate enforces exactly that.
+It holds in every mode the app can select — TRUTH BASELINE, manual
+authorization at any operator time from 5 s on, and with a second
+weapon in the water.
 
 **Known limits.** Co-bearing surface contacts still merge in the
 nearest-neighbor tracker, so the preset keeps its merchants away from the

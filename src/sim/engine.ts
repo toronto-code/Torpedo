@@ -49,8 +49,8 @@ import { updateTargetPerception } from "./target-perception";
 import { MultiTargetTracker, type TrackFeatures } from "./tracker";
 import { ContactClassifier, type TrackClassification } from "./classify";
 import {
+  ANTI_SURFACE_MIN_TRACK_AGE_S,
   defaultDoctrine,
-  FAST_SURFACE_THRESHOLD_MS,
   initialTewaState,
   manualAuthorize,
   updateTewa,
@@ -416,6 +416,31 @@ export class SimulationEngine {
     }
   }
 
+  /**
+   * Anti-surface steering target while nothing is designated (hold-fire,
+   * or authorized before the picture formed): the surface contact with the
+   * greatest SUSTAINED speed that has lived past the mission's minimum age
+   * — designation or not — so the seeker keeps the warship in view while
+   * tracks form. A track younger than that is not considered at all: a
+   * newborn's average still starts from its spiked first reading, which
+   * otherwise veers the weapon toward a biologic for a few seconds. None
+   * old enough (the opening seconds): undefined, and the weapon holds its
+   * heading rather than steer on noise.
+   */
+  private antiSurfaceSearchCandidate(): TewaCandidate | undefined {
+    const sustained = this.tewa.sustainedSpeed;
+    const firstSeen = this.tewa.firstSeenAt;
+    return [...this.lastCandidates]
+      .filter((entry) => {
+        const seen = firstSeen[entry.trackId];
+        return seen !== undefined && this.timestamp - seen >= ANTI_SURFACE_MIN_TRACK_AGE_S;
+      })
+      .sort(
+        (a, b) =>
+          (sustained[b.trackId] ?? -1) - (sustained[a.trackId] ?? -1),
+      )[0];
+  }
+
   private selectedTrack(): TrackEstimate | null {
     if (this.wireAttached && this.platformTracker && this.platformTewa) {
       const designation = this.platformTewa.designation;
@@ -668,15 +693,8 @@ export class SimulationEngine {
         // the phase machine and seeker are untouched.
         const STANDOFF_RANGE = 1500;
         const antiSurface = this.config.doctrine?.mission === "anti-surface";
-        const sustained = this.tewa.sustainedSpeed;
         const candidate = antiSurface
-          ? // Anti-surface: keep the fastest surface contact in view —
-            // designation or not — so tracks keep forming. By SUSTAINED
-            // speed: an instantaneous reading chases newborn spikes.
-            [...this.lastCandidates].sort(
-              (a, b) =>
-                (sustained[b.trackId] ?? -1) - (sustained[a.trackId] ?? -1),
-            )[0]
+          ? this.antiSurfaceSearchCandidate()
           : this.lastCandidates.find(
               (entry) => entry.classification.best === "sub-like",
             ) ?? this.lastCandidates[0];
@@ -686,13 +704,12 @@ export class SimulationEngine {
           const dy = candidate.estimate.position.y - this.torpedo.position.y;
           const bearing = Math.atan2(dy, dx);
           const range = Math.hypot(dx, dy);
-          const runner =
-            antiSurface &&
-            (sustained[candidate.trackId] ?? 0) >= FAST_SURFACE_THRESHOLD_MS;
-          if (runner) {
-            // Anti-surface mission: a fast surface contact cannot be
-            // shadowed — orbiting a runner hands it distance. Close
-            // directly while the authorization picture matures.
+          if (antiSurface) {
+            // Anti-surface mission: close directly on the contact while
+            // the authorization picture matures. The submarine standoff
+            // spiral below points 45 deg off a slow contact to keep it in
+            // view while orbiting; against a fast surface contact that
+            // is a 45 deg veer at the edge of the seeker's view.
             desiredHeading = bearing;
           } else if (
             this.weapon?.sensorPolicy === "passive-midcourse" &&
@@ -1005,20 +1022,34 @@ export class SimulationEngine {
       );
     }
     if (phase === "reacquisition") {
-      if (
-        this.config.doctrine?.mission === "anti-surface" &&
-        this.lastDatum
-      ) {
+      const searchTarget =
+        this.config.doctrine?.mission === "anti-surface"
+          ? this.antiSurfaceSearchCandidate()
+          : undefined;
+      if (this.config.doctrine?.mission === "anti-surface") {
+        if (!this.lastDatum && !searchTarget) {
+          // Nothing mature to steer by (authorized before the picture
+          // formed): run straight on the current heading, as hold-fire
+          // does. The submarine search circle sweeps the seeker past a
+          // warship faster than any track can live long enough to qualify.
+          return idleGuidance(
+            this.timestamp,
+            this.config.guidance.law,
+            this.torpedo.heading,
+          );
+        }
         // Anti-surface: a circling search surrenders geometry to a
-        // runner — pursue the last known datum while the seeker re-finds
-        // the contact.
-        // Dead-reckoned datum: pursue where the runner IS now, not where
-        // it was — extrapolate the last known course and speed.
-        const age = this.timestamp - this.lastDatum.at;
-        const dx =
-          this.lastDatum.x + this.lastDatum.vx * age - this.torpedo.position.x;
-        const dy =
-          this.lastDatum.y + this.lastDatum.vy * age - this.torpedo.position.y;
+        // runner. With a last known datum, pursue where the runner IS now
+        // — extrapolate the last known course and speed. With no datum
+        // yet (authorized before anything was designated), keep closing on
+        // the best surface contact while the picture forms.
+        const age = this.lastDatum ? this.timestamp - this.lastDatum.at : 0;
+        const dx = this.lastDatum
+          ? this.lastDatum.x + this.lastDatum.vx * age - this.torpedo.position.x
+          : searchTarget!.estimate.position.x - this.torpedo.position.x;
+        const dy = this.lastDatum
+          ? this.lastDatum.y + this.lastDatum.vy * age - this.torpedo.position.y
+          : searchTarget!.estimate.position.y - this.torpedo.position.y;
         const desired = Math.atan2(dy, dx);
         const headingError = wrapAngle(desired - this.torpedo.heading);
         return {
