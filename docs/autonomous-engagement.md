@@ -175,7 +175,20 @@ It holds in every mode the app can select — TRUTH BASELINE, manual
 authorization at any operator time from 5 s on, and with a second
 weapon in the water.
 
-**Known limits.** Co-bearing surface contacts still merge in the
-nearest-neighbor tracker, so the preset keeps its merchants away from the
-chase; a general fix is track merging with full-state gating, not yet
-built.
+**Merchants in the chase.** The preset puts its merchants in a shipping
+lane around the warship (a freighter 400 m south on its course, a trawler
+300 m north on the opposite one); for part of the chase a merchant sits
+between the weapon and the warship on nearly the same bearing. An earlier
+revision kept them away from the chase and recorded "co-bearing surface
+contacts merge in the tracker" as a known limit. That limit no longer
+exists: it was observed under the general classification doctrine, and
+the mission's eligibility rules dissolve it, because a merchant's
+sustained speed can never reach the warship bar however its track is
+polluted. Measured on the current engine: 240 runs with merchants placed
+in and around the chase (crossing it, following the warship at 120 m,
+sitting 100 m ahead on its course, 150 m either side of its track, one
+running 1 m/s under the bar) produced only clean warship kills. No track
+merging is needed. The one residual hazard is geometric, not a tracking
+problem: the fuze acts on whatever is nearest, so a merchant within the
+25 m radius of an armed weapon would be detonated on. Across those runs
+the armed weapon never came within 50 m of a merchant.

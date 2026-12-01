@@ -362,4 +362,60 @@ describe("anti-surface mission in the engine", () => {
       expect((offBore * 180) / Math.PI).toBeLessThan(35);
     }
   });
+
+  it("is not distracted by merchants right beside the warship", { timeout: 180000 }, () => {
+    // A shipping lane with the warship in the middle of it: a freighter
+    // to the south on its course, a trawler to the north on the opposite
+    // one. For part of the chase a merchant is between the weapon and the
+    // warship on nearly the same bearing - the "hiding among traffic"
+    // problem the mission exists for. The warship is the one fast surface
+    // contact, and it is the only thing ever engaged.
+    const lane = (
+      seed: number,
+      freighter: [number, number],
+      trawler: [number, number],
+    ) => {
+      const config = createAmbiguityScenarioConfig("fast-boat", seed);
+      const place = (id: string, [x, y]: [number, number], heading: number, speed: number) => {
+        const vehicle = config.contacts!.find((c) => c.id === id)!.vehicle;
+        const depth = vehicle.initial.depth;
+        vehicle.initial = { position: { x, y, z: depth }, heading, speed, depth };
+        vehicle.commandedSpeed = speed;
+      };
+      place("freighter", freighter, Math.PI - 0.15, 9);
+      place("trawler", trawler, -0.15, 7);
+      return config;
+    };
+    for (const separation of [150, 400]) {
+      for (let index = 0; index < 4; index += 1) {
+        const run = runHeadless(
+          lane(500000 + index * 3571, [2000, 1100 - separation], [1000, 1100 + separation]),
+        );
+        expect(run.result.engagementOutcome, `lane ${separation} m, run ${index}`).toBe(
+          "correct-hostile",
+        );
+        expect(run.result.engagedContact?.kind).toBe("hostile-surface");
+      }
+    }
+  });
+
+  it("ships a warship that is actually among traffic", () => {
+    // The scenario's premise. Its merchants were once kept well away from
+    // the chase on a limitation that turned out not to exist; this keeps
+    // them in the scene.
+    const config = createAmbiguityScenarioConfig("fast-boat", 20260816);
+    const warship = config.contacts!.find((c) => c.id === "hostile")!;
+    const lane = warship.vehicle.initial.position.y;
+    const warshipHeading = warship.vehicle.initial.heading;
+    for (const id of ["freighter", "trawler"]) {
+      const merchant = config.contacts!.find((c) => c.id === id)!.vehicle.initial;
+      expect(Math.abs(merchant.position.y - lane), id).toBeLessThan(500);
+      const offset = Math.abs(Math.atan2(
+        Math.sin(merchant.heading - warshipHeading),
+        Math.cos(merchant.heading - warshipHeading),
+      ));
+      // On the lane's course or its reciprocal, not crossing it at an angle.
+      expect(Math.min(offset, Math.PI - offset), id).toBeLessThan(0.2);
+    }
+  });
 });

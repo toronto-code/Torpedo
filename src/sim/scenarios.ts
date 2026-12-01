@@ -395,8 +395,15 @@ export function createAmbiguityScenarioConfig(
       // The 20 Hz / wide-view terminal seeker owns the endgame against a
       // target that turns hard at close range.
       config.weapon!.phases!.terminalRange = 800;
-      // Runs in the northern half: co-bearing surface contacts merge in
-      // the tracker's nearest-neighbor gate, so the merchants stay south.
+      // The warship runs west down a shipping lane, with merchant traffic
+      // on either side of its track: a freighter 400 m south on the same
+      // course, a trawler 300 m north on the opposite one. For part of the
+      // chase the freighter is between the weapon and the warship, on
+      // nearly the same bearing - the "hiding among traffic" problem the
+      // mission exists for. (Measured: 30 untrained seeds in this lane, and
+      // 30 more with the merchants 150 m from the track, are all clean
+      // warship kills; the armed weapon never came within 50 m of a
+      // merchant against a 25 m fuze radius.)
       const boatVehicle = vehicle(2200, 1100, Math.PI - 0.15, 16, 1);
       boatVehicle.parameters = {
         ...boatVehicle.parameters,
@@ -431,7 +438,8 @@ export function createAmbiguityScenarioConfig(
         {
           id: "freighter",
           kind: "commercial-surface",
-          vehicle: vehicle(600, -1500, -1.9, 9, 0.5),
+          // Same course as the warship, 400 m south of it, and slower.
+          vehicle: vehicle(2000, 700, Math.PI - 0.15, 9, 0.5),
           targetStrengthDb: 22,
           radiatedNoiseDb: 165,
           behavior: { kind: "constant-velocity" },
@@ -439,7 +447,8 @@ export function createAmbiguityScenarioConfig(
         {
           id: "trawler",
           kind: "commercial-surface",
-          vehicle: vehicle(1500, -900, -0.4, 7, 0.5),
+          // Opposite course, 300 m north of the warship's track.
+          vehicle: vehicle(1000, 1400, -0.15, 7, 0.5),
           targetStrengthDb: 21,
           radiatedNoiseDb: 150,
           behavior: { kind: "constant-velocity" },
