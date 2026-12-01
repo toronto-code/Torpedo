@@ -733,9 +733,13 @@ export class SimulationEngine {
           }
         }
         const headingError = wrapAngle(desiredHeading - this.torpedo.heading);
-        const lateralAcceleration = Math.min(
-          this.config.guidance.maxLateralAcceleration,
+        // Symmetric clamp. A one-sided min returns the raw value whenever
+        // the heading error is negative, so the commanded acceleration
+        // (and the controller readout) leaves the configured limit.
+        const lateralAcceleration = clamp(
           headingError * Math.max(1, this.torpedo.speed) * 0.6,
+          -this.config.guidance.maxLateralAcceleration,
+          this.config.guidance.maxLateralAcceleration,
         );
         this.guidance = {
           timestamp: this.timestamp,
@@ -1133,9 +1137,13 @@ export class SimulationEngine {
       return {
         ...command,
         desiredHeading: desired,
-        lateralAcceleration: Math.min(
-          this.config.guidance.maxLateralAcceleration,
+        // Symmetric clamp. A one-sided min returns the raw value whenever
+        // the weave puts the heading to the left, so the commanded
+        // acceleration leaves the configured limit on that side.
+        lateralAcceleration: clamp(
           headingError * Math.max(1, this.torpedo.speed) * 0.6,
+          -this.config.guidance.maxLateralAcceleration,
+          this.config.guidance.maxLateralAcceleration,
         ),
       };
     }
